@@ -1,0 +1,285 @@
+{% extends 'base.html' %}
+
+{% block title %}Register{% endblock %}
+
+{% block auth_content %}
+<div class="auth-card" style="max-width: 640px;">
+    <div class="auth-header">
+        <div class="auth-logo">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+                <path d="M2 17l10 5 10-5"/>
+                <path d="M2 12l10 5 10-5"/>
+            </svg>
+        </div>
+        <h1>Create Account</h1>
+        <p>Register as a student to get started</p>
+    </div>
+
+    <!-- Step Indicators -->
+    <div class="steps-container" id="reg-steps">
+        <div class="step active" data-step="1">
+            <div class="step-number">1</div>
+            <span class="step-label">Details</span>
+        </div>
+        <div class="step-connector" id="conn-1-2"></div>
+        <div class="step" data-step="2">
+            <div class="step-number">2</div>
+            <span class="step-label">Face Capture</span>
+        </div>
+        <div class="step-connector" id="conn-2-3"></div>
+        <div class="step" data-step="3">
+            <div class="step-number">3</div>
+            <span class="step-label">Complete</span>
+        </div>
+    </div>
+
+    <!-- Step 1: Student Details -->
+    <div id="step-1" class="reg-step">
+        <div class="form-row">
+            <div class="form-group">
+                <label class="form-label" for="student_id">Student ID</label>
+                <input type="text" id="student_id" class="form-input" placeholder="e.g., STU2026001" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="branch">Branch</label>
+                <select id="branch" class="form-select" required>
+                    <option value="">Select Branch</option>
+                    <option value="Computer Science">Computer Science</option>
+                    <option value="Information Technology">Information Technology</option>
+                    <option value="Electronics">Electronics</option>
+                    <option value="Mechanical">Mechanical</option>
+                    <option value="Civil">Civil</option>
+                    <option value="Electrical">Electrical</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="full_name">Full Name</label>
+            <input type="text" id="full_name" class="form-input" placeholder="Enter your full name" required>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="reg_email">Email Address</label>
+            <input type="email" id="reg_email" class="form-input" placeholder="Enter your email" required>
+        </div>
+
+        <div class="form-row">
+            <div class="form-group">
+                <label class="form-label" for="reg_password">Password</label>
+                <input type="password" id="reg_password" class="form-input" placeholder="Min 6 characters" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="reg_password_confirm">Confirm Password</label>
+                <input type="password" id="reg_password_confirm" class="form-input" placeholder="Repeat password" required>
+            </div>
+        </div>
+
+        <button type="button" class="btn btn-primary btn-full btn-lg" onclick="goToStep2()">
+            Continue to Face Capture
+            <i data-lucide="arrow-right"></i>
+        </button>
+    </div>
+
+    <!-- Step 2: Face Capture -->
+    <div id="step-2" class="reg-step hidden">
+        <div class="text-center mb-2">
+            <p class="text-muted">Please look directly at the camera. Ensure good lighting and only your face is visible.</p>
+        </div>
+
+        <div class="camera-container" id="reg-camera-container">
+            <video id="reg-video" autoplay muted playsinline style="width: 100%; height: 100%; object-fit: cover;"></video>
+            <canvas id="reg-canvas" style="display:none;"></canvas>
+            <div class="camera-overlay">
+                <div class="face-guide"></div>
+            </div>
+            <div class="camera-status">
+                <div class="dot" id="reg-camera-dot"></div>
+                <span id="reg-camera-status">Initializing...</span>
+            </div>
+        </div>
+
+        <!-- Captured image preview -->
+        <div id="reg-capture-preview" class="hidden" style="text-align: center; margin-top: 1rem;">
+            <img id="reg-captured-img" src="" alt="Captured face" 
+                 style="max-width: 200px; border-radius: var(--radius-md); border: 3px solid var(--success);">
+            <p style="color: var(--success); font-size: 0.85rem; margin-top: 0.5rem; font-weight: 500;">
+                Face captured successfully!
+            </p>
+        </div>
+
+        <div class="camera-actions">
+            <button type="button" class="btn btn-secondary" onclick="goToStep1()">
+                <i data-lucide="arrow-left"></i>
+                Back
+            </button>
+            <button type="button" class="btn btn-primary" id="reg-capture-btn" onclick="captureFace()">
+                <i data-lucide="camera"></i>
+                Capture Face
+            </button>
+            <button type="button" class="btn btn-success hidden" id="reg-submit-btn" onclick="submitRegistration()">
+                <i data-lucide="check"></i>
+                Complete Registration
+            </button>
+        </div>
+    </div>
+
+    <!-- Step 3: Success -->
+    <div id="step-3" class="reg-step hidden">
+        <div class="success-animation">
+            <div class="success-checkmark">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                    <polyline points="20 6 9 17 4 12"></polyline>
+                </svg>
+            </div>
+            <h2>Registration Successful!</h2>
+            <p class="text-muted mt-1" id="reg-success-msg">
+                Your account has been created. Check your email for your unique QR code.
+            </p>
+            <a href="{{ url_for('auth.login') }}" class="btn btn-primary btn-lg mt-3">
+                <i data-lucide="log-in"></i>
+                Sign In Now
+            </a>
+        </div>
+    </div>
+
+    <div class="auth-footer" id="reg-footer">
+        Already have an account? <a href="{{ url_for('auth.login') }}">Sign in</a>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/camera.js') }}"></script>
+<script>
+    let capturedFaceData = null;
+    let cameraStream = null;
+
+    function goToStep1() {
+        showStep(1);
+        stopCamera('reg-video');
+    }
+
+    function goToStep2() {
+        // Validate step 1
+        const studentId = document.getElementById('student_id').value.trim();
+        const fullName = document.getElementById('full_name').value.trim();
+        const email = document.getElementById('reg_email').value.trim();
+        const password = document.getElementById('reg_password').value;
+        const confirmPassword = document.getElementById('reg_password_confirm').value;
+        const branch = document.getElementById('branch').value;
+
+        if (!studentId || !fullName || !email || !password || !branch) {
+            showToast('error', 'Missing Fields', 'Please fill in all required fields.');
+            return;
+        }
+
+        if (password.length < 6) {
+            showToast('error', 'Weak Password', 'Password must be at least 6 characters.');
+            return;
+        }
+
+        if (password !== confirmPassword) {
+            showToast('error', 'Password Mismatch', 'Passwords do not match.');
+            return;
+        }
+
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailRegex.test(email)) {
+            showToast('error', 'Invalid Email', 'Please enter a valid email address.');
+            return;
+        }
+
+        showStep(2);
+        startCamera('reg-video', 'reg-camera-dot', 'reg-camera-status');
+    }
+
+    function showStep(step) {
+        document.querySelectorAll('.reg-step').forEach(el => el.classList.add('hidden'));
+        document.getElementById(`step-${step}`).classList.remove('hidden');
+
+        document.querySelectorAll('.step').forEach(el => {
+            const s = parseInt(el.dataset.step);
+            el.classList.remove('active', 'completed');
+            if (s < step) el.classList.add('completed');
+            if (s === step) el.classList.add('active');
+        });
+
+        // Update connectors
+        const conn12 = document.getElementById('conn-1-2');
+        const conn23 = document.getElementById('conn-2-3');
+        if (conn12) conn12.classList.toggle('completed', step > 1);
+        if (conn23) conn23.classList.toggle('completed', step > 2);
+
+        // Hide footer on step 3
+        const footer = document.getElementById('reg-footer');
+        if (footer) footer.classList.toggle('hidden', step === 3);
+
+        lucide.createIcons();
+    }
+
+    function captureFace() {
+        const video = document.getElementById('reg-video');
+        const canvas = document.getElementById('reg-canvas');
+
+        capturedFaceData = captureFrame(video, canvas);
+
+        if (capturedFaceData) {
+            // Show preview
+            document.getElementById('reg-captured-img').src = capturedFaceData;
+            document.getElementById('reg-capture-preview').classList.remove('hidden');
+            document.getElementById('reg-camera-container').classList.add('hidden');
+            document.getElementById('reg-capture-btn').classList.add('hidden');
+            document.getElementById('reg-submit-btn').classList.remove('hidden');
+
+            showToast('success', 'Face Captured', 'Your face has been captured. Click "Complete Registration" to finish.');
+        }
+    }
+
+    async function submitRegistration() {
+        if (!capturedFaceData) {
+            showToast('error', 'No Face', 'Please capture your face first.');
+            return;
+        }
+
+        const data = {
+            student_id: document.getElementById('student_id').value.trim(),
+            full_name: document.getElementById('full_name').value.trim(),
+            email: document.getElementById('reg_email').value.trim().toLowerCase(),
+            password: document.getElementById('reg_password').value,
+            branch: document.getElementById('branch').value,
+            face_image: capturedFaceData
+        };
+
+        showLoading('Creating your account...');
+
+        try {
+            const response = await fetch('{{ url_for("auth.api_register") }}', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+
+            const result = await response.json();
+            hideLoading();
+
+            if (result.success) {
+                document.getElementById('reg-success-msg').textContent = result.message;
+                showStep(3);
+                stopCamera('reg-video');
+            } else {
+                showToast('error', 'Registration Failed', result.message);
+                // Go back to allow re-capture if needed
+                document.getElementById('reg-camera-container').classList.remove('hidden');
+                document.getElementById('reg-capture-preview').classList.add('hidden');
+                document.getElementById('reg-capture-btn').classList.remove('hidden');
+                document.getElementById('reg-submit-btn').classList.add('hidden');
+            }
+        } catch (err) {
+            hideLoading();
+            showToast('error', 'Error', 'Network error. Please try again.');
+        }
+    }
+</script>
+{% endblock %}

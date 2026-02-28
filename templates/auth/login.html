@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+
+{% block title %}Sign In{% endblock %}
+
+{% block auth_content %}
+<div class="auth-card">
+    <div class="auth-header">
+        <div class="auth-logo">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+                <path d="M2 17l10 5 10-5"/>
+                <path d="M2 12l10 5 10-5"/>
+            </svg>
+        </div>
+        <h2 style="font-size: 1.5rem; font-weight: 700; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; margin-bottom: 0.25rem; letter-spacing: -0.5px;">Smart Student Attendance System</h2>
+        <p style="font-size: 0.9rem; color: var(--primary); font-weight: 500; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 0.5rem; justify-content: center;">
+            <span style="display: inline-flex; align-items: center; gap: 0.25rem; background: var(--bg-tertiary); padding: 0.25rem 0.5rem; border-radius: 4px; font-size: 0.75rem;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 7h.01M7 12h.01M7 17h.01M12 7h.01M12 12h.01M12 17h.01M17 7h.01M17 12h.01"/></svg>
+                QR Code
+            </span>
+            <span style="color: var(--text-muted);">+</span>
+            <span style="display: inline-flex; align-items: center; gap: 0.25rem; background: var(--bg-tertiary); padding: 0.25rem 0.5rem; border-radius: 4px; font-size: 0.75rem;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>
+                Facial Recognition
+            </span>
+        </p>
+        <h1>Welcome Back</h1>
+        <p>Sign in to SmartAttendance</p>
+    </div>
+
+    <form method="POST" action="{{ url_for('auth.login') }}" id="login-form">
+        <div class="form-group">
+            <label class="form-label" for="email">Email Address</label>
+            <input type="email" id="email" name="email" class="form-input" 
+                   placeholder="Enter your email" required autocomplete="email">
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="password">Password</label>
+            <input type="password" id="password" name="password" class="form-input" 
+                   placeholder="Enter your password" required autocomplete="current-password">
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-full btn-lg">
+            <i data-lucide="log-in"></i>
+            Sign In
+        </button>
+    </form>
+
+    <div class="auth-footer">
+        Don't have an account? <a href="{{ url_for('auth.register') }}">Register here</a>
+    </div>
+</div>
+{% endblock %}

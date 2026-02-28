@@ -1,0 +1,259 @@
+{% extends 'base.html' %}
+
+{% block title %}Reports & Analytics{% endblock %}
+{% block page_title %}Reports & Analytics{% endblock %}
+
+{% block content %}
+<!-- Filters -->
+<div class="search-bar" style="flex-wrap: wrap; gap: 0.5rem; align-items: flex-end;">
+    <select class="form-select" id="report-branch" style="max-width: 200px;" onchange="loadReports()">
+        <option value="">All Branches</option>
+        {% for branch in branches %}
+        <option value="{{ branch }}">{{ branch }}</option>
+        {% endfor %}
+    </select>
+    <select class="form-select" id="report-period" style="max-width: 160px;" onchange="loadReports()">
+        <option value="weekly">Last 7 Days</option>
+        <option value="monthly">Last 30 Days</option>
+    </select>
+    <button class="btn btn-primary" onclick="loadReports()">
+        <i data-lucide="refresh-cw"></i>
+        Refresh
+    </button>
+    <span style="margin-left: 0.5rem;"></span>
+    <label class="form-label text-muted text-xs" style="margin-bottom: 0;">Export CSV</label>
+    <input type="date" id="export-from" class="form-input" style="max-width: 140px;" title="From date">
+    <input type="date" id="export-to" class="form-input" style="max-width: 140px;" title="To date">
+    <button type="button" class="btn btn-secondary" onclick="exportCsv()">
+        <i data-lucide="download"></i>
+        Export CSV
+    </button>
+</div>
+
+<!-- Overview Stats -->
+<div class="stats-grid" id="report-stats">
+    <div class="stat-card">
+        <div class="stat-icon blue">
+            <i data-lucide="calendar-check"></i>
+        </div>
+        <div class="stat-content">
+            <h4>Sessions</h4>
+            <div class="stat-value" id="stat-sessions">-</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon green">
+            <i data-lucide="users"></i>
+        </div>
+        <div class="stat-content">
+            <h4>Students</h4>
+            <div class="stat-value" id="stat-students">-</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon orange">
+            <i data-lucide="alert-triangle"></i>
+        </div>
+        <div class="stat-content">
+            <h4>Defaulters</h4>
+            <div class="stat-value" id="stat-defaulters">-</div>
+            <div class="stat-change" id="stat-threshold"></div>
+        </div>
+    </div>
+</div>
+
+<div class="grid-2">
+    <!-- Attendance Trend Chart -->
+    <div class="card">
+        <div class="card-header">
+            <h3>Attendance Trend</h3>
+        </div>
+        <div class="card-body">
+            <div class="chart-container" style="min-height: 280px;">
+                <canvas id="reportTrendChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Branch Distribution -->
+    <div class="card">
+        <div class="card-header">
+            <h3>Branch-wise Distribution</h3>
+        </div>
+        <div class="card-body">
+            <div class="chart-container" style="min-height: 280px;">
+                <canvas id="branchChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Student Attendance Table -->
+<div class="card mt-3">
+    <div class="card-header">
+        <h3>Student Attendance Details</h3>
+        <div class="btn-group">
+            <button class="btn btn-ghost btn-sm" onclick="showTab('all')">All</button>
+            <button class="btn btn-ghost btn-sm" style="color: var(--error);" onclick="showTab('defaulters')">Defaulters</button>
+        </div>
+    </div>
+    <div class="card-body" style="padding: 0;">
+        <div id="students-table-container">
+            <div class="text-center" style="padding: 2rem;">
+                <div class="spinner" style="margin: 0 auto;"></div>
+                <p class="text-muted mt-1">Loading report data...</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Defaulters Section -->
+<div class="card mt-3 hidden" id="defaulters-card">
+    <div class="card-header">
+        <h3 style="color: var(--error);">Defaulter List</h3>
+        <span class="badge badge-error" id="defaulter-count">0 students</span>
+    </div>
+    <div class="card-body" style="padding: 0;" id="defaulters-table-container">
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+<script>
+    let reportData = null;
+    let currentTab = 'all';
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const to = new Date();
+        const from = new Date();
+        from.setDate(from.getDate() - 7);
+        document.getElementById('export-to').value = to.toISOString().slice(0, 10);
+        document.getElementById('export-from').value = from.toISOString().slice(0, 10);
+        loadReports();
+    });
+
+    function exportCsv() {
+        const from = document.getElementById('export-from').value;
+        const to = document.getElementById('export-to').value;
+        const branch = document.getElementById('report-branch').value;
+        if (!from || !to) {
+            showToast('warning', 'Select dates', 'Please choose From and To dates for export.');
+            return;
+        }
+        const params = new URLSearchParams({ from, to });
+        if (branch) params.set('branch', branch);
+        window.location.href = '{{ url_for("admin.attendance_export_csv") }}?' + params.toString();
+    }
+
+    async function loadReports() {
+        const branch = document.getElementById('report-branch').value;
+        const period = document.getElementById('report-period').value;
+
+        try {
+            const response = await fetch(`{{ url_for("admin.reports_overview") }}?branch=${branch}&period=${period}`);
+            const data = await response.json();
+
+            if (data.success) {
+                reportData = data;
+                updateStats(data);
+                updateCharts(data);
+                updateTable(data);
+            }
+        } catch (err) {
+            showToast('error', 'Error', 'Failed to load reports.');
+        }
+    }
+
+    function updateStats(data) {
+        document.getElementById('stat-sessions').textContent = data.total_sessions;
+        document.getElementById('stat-students').textContent = data.total_students;
+        document.getElementById('stat-defaulters').textContent = data.defaulters.length;
+        document.getElementById('stat-threshold').textContent = `Below ${data.threshold}% threshold`;
+    }
+
+    function updateCharts(data) {
+        // Trend chart
+        if (data.trend_data) {
+            renderTrendChart('reportTrendChart', data.trend_data);
+        }
+
+        // Branch chart
+        if (data.branch_stats && data.branch_stats.length > 0) {
+            renderBranchChart('branchChart', data.branch_stats);
+        }
+    }
+
+    function updateTable(data) {
+        const students = currentTab === 'defaulters' ? data.defaulters : data.student_stats;
+
+        if (students.length === 0) {
+            document.getElementById('students-table-container').innerHTML = `
+                <div class="empty-state">
+                    <i data-lucide="clipboard-list"></i>
+                    <h3>No Data</h3>
+                    <p>No attendance data available for the selected period.</p>
+                </div>
+            `;
+            lucide.createIcons();
+            return;
+        }
+
+        let html = `
+            <div class="table-container" style="border: none; border-radius: 0;">
+                <table class="table">
+                    <thead>
+                        <tr>
+                            <th>Student ID</th>
+                            <th>Name</th>
+                            <th>Branch</th>
+                            <th>Attended</th>
+                            <th>Total</th>
+                            <th>Percentage</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+        `;
+
+        students.forEach(s => {
+            const isLow = s.percentage < (reportData ? reportData.threshold : 75);
+            html += `
+                <tr>
+                    <td><code>${s.student_id}</code></td>
+                    <td><strong>${s.name}</strong></td>
+                    <td>${s.branch || '-'}</td>
+                    <td>${s.attended}</td>
+                    <td>${s.total}</td>
+                    <td>
+                        <div style="display: flex; align-items: center; gap: 0.5rem;">
+                            <div class="progress-bar" style="width: 80px;">
+                                <div class="progress-fill ${isLow ? 'low' : ''}" style="width: ${s.percentage}%"></div>
+                            </div>
+                            <span class="font-semibold text-sm" style="color: ${isLow ? 'var(--error)' : 'var(--success)'}">
+                                ${s.percentage}%
+                            </span>
+                        </div>
+                    </td>
+                    <td>
+                        ${isLow 
+                            ? '<span class="badge badge-error">Defaulter</span>'
+                            : '<span class="badge badge-success">Regular</span>'
+                        }
+                    </td>
+                </tr>
+            `;
+        });
+
+        html += '</tbody></table></div>';
+        document.getElementById('students-table-container').innerHTML = html;
+    }
+
+    function showTab(tab) {
+        currentTab = tab;
+        if (reportData) {
+            updateTable(reportData);
+        }
+    }
+</script>
+{% endblock %}

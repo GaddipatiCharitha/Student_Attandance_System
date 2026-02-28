@@ -1,0 +1,173 @@
+{% extends 'base.html' %}
+
+{% block title %}Student Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+
+{% block content %}
+<!-- Stats Overview -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-icon blue">
+            <i data-lucide="calendar-check"></i>
+        </div>
+        <div class="stat-content">
+            <h4>Total Sessions</h4>
+            <div class="stat-value">{{ total_sessions }}</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon green">
+            <i data-lucide="check-circle"></i>
+        </div>
+        <div class="stat-content">
+            <h4>Attended</h4>
+            <div class="stat-value">{{ attended }}</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon teal">
+            <i data-lucide="trending-up"></i>
+        </div>
+        <div class="stat-content">
+            <h4>Attendance %</h4>
+            <div class="stat-value">{{ attendance_pct }}%</div>
+            <div class="progress-bar mt-1" style="width: 100px;">
+                <div class="progress-fill {% if attendance_pct < 75 %}low{% endif %}" 
+                     style="width: {{ attendance_pct }}%"></div>
+            </div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon orange">
+            <i data-lucide="clock"></i>
+        </div>
+        <div class="stat-content">
+            <h4>Active Sessions</h4>
+            <div class="stat-value">{{ active_sessions|length }}</div>
+        </div>
+    </div>
+</div>
+
+<div class="grid-2">
+    <!-- Active Sessions -->
+    <div class="card">
+        <div class="card-header">
+            <h3>Active Sessions</h3>
+            <span class="badge badge-success" id="active-count">{{ active_sessions|length }} Active</span>
+        </div>
+        <div class="card-body">
+            {% if active_sessions %}
+                {% for session in active_sessions %}
+                <div style="padding: 0.75rem 0; {% if not loop.last %}border-bottom: 1px solid var(--border-light);{% endif %}">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;">
+                        <div>
+                            <strong style="font-size: 0.95rem;">{{ session.title }}</strong>
+                            <div class="text-muted text-sm">
+                                Code: {{ session.session_code }}
+                                {% if session.branch %} &middot; {{ session.branch }}{% endif %}
+                            </div>
+                        </div>
+                        <a href="{{ url_for('student.attendance_page', session_id=session.id) }}" 
+                           class="btn btn-primary btn-sm">
+                            <i data-lucide="scan"></i>
+                            Mark Attendance
+                        </a>
+                    </div>
+                </div>
+                {% endfor %}
+            {% else %}
+                <div class="empty-state">
+                    <i data-lucide="calendar-off"></i>
+                    <h3>No Active Sessions</h3>
+                    <p>There are no attendance sessions currently open.</p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- QR Code -->
+    <div class="card">
+        <div class="card-header">
+            <h3>Your QR Code</h3>
+            <span class="badge badge-info">Unique ID</span>
+        </div>
+        <div class="card-body text-center">
+            {% if qr_base64 %}
+                <div class="qr-display">
+                    <img src="data:image/png;base64,{{ qr_base64 }}" alt="Your QR Code">
+                </div>
+                <p class="text-muted text-sm mt-2">
+                    Show this QR code during attendance. It cannot be used without your face verification.
+                </p>
+            {% else %}
+                <div class="empty-state">
+                    <i data-lucide="qr-code"></i>
+                    <h3>QR Code Not Available</h3>
+                    <p>Your QR code is being generated. Please contact admin if this persists.</p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Recent Attendance -->
+<div class="card mt-3">
+    <div class="card-header">
+        <h3>Recent Attendance</h3>
+    </div>
+    <div class="card-body" style="padding: 0;">
+        {% if recent_records %}
+        <div class="table-container" style="border: none; border-radius: 0;">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Session</th>
+                        <th>Date</th>
+                        <th>Time</th>
+                        <th>QR</th>
+                        <th>Face</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for record, session in recent_records %}
+                    <tr>
+                        <td><strong>{{ session.title }}</strong></td>
+                        <td>{{ record.marked_at | ist_datetime('%b %d, %Y') }}</td>
+                        <td>{{ record.marked_at | ist_datetime('%I:%M %p') }}</td>
+                        <td>
+                            {% if record.qr_verified %}
+                                <span class="badge badge-success">Verified</span>
+                            {% else %}
+                                <span class="badge badge-error">Failed</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if record.face_verified %}
+                                <span class="badge badge-success">Verified</span>
+                            {% else %}
+                                <span class="badge badge-error">Failed</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if record.status == 'present' %}
+                                <span class="badge badge-success">Present</span>
+                            {% else %}
+                                <span class="badge badge-error">Failed</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <i data-lucide="clipboard-list"></i>
+            <h3>No Records Yet</h3>
+            <p>Your attendance records will appear here once you start marking attendance.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

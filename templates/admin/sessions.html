@@ -1,0 +1,275 @@
+{% extends 'base.html' %}
+
+{% block title %}Attendance Sessions{% endblock %}
+{% block page_title %}Attendance Sessions{% endblock %}
+
+{% block content %}
+<div class="section-header">
+    <h2>Manage Sessions</h2>
+    <button class="btn btn-primary" onclick="openCreateModal()">
+        <i data-lucide="plus"></i>
+        New Session
+    </button>
+</div>
+
+<!-- Sessions List -->
+<div class="card">
+    <div class="card-body" style="padding: 0;">
+        {% if sessions %}
+        <div class="table-container" style="border: none; border-radius: 0;">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Code</th>
+                        <th>Title</th>
+                        <th>Branch</th>
+                        <th>Started</th>
+                        <th>Attendance</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for session in sessions %}
+                    <tr>
+                        <td><code style="font-weight: 600; color: var(--primary);">{{ session.session_code }}</code></td>
+                        <td><strong>{{ session.title }}</strong></td>
+                        <td>{{ session.branch or 'All' }}</td>
+                        <td>{{ session.started_at | ist_datetime('%b %d, %Y %H:%M') }}</td>
+                        <td>
+                            <span class="font-semibold">{{ session.attendance_count }}</span>
+                        </td>
+                        <td>
+                            {% if session.is_active %}
+                                <span class="badge badge-success">Active</span>
+                            {% else %}
+                                <span class="badge badge-neutral">Ended</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="btn-group">
+                                <button class="btn btn-ghost btn-sm" onclick="viewRecords({{ session.id }}, '{{ session.title }}')">
+                                    <i data-lucide="eye"></i>
+                                </button>
+                                {% if session.is_active %}
+                                <button class="btn btn-danger btn-sm" onclick="stopSession({{ session.id }}, '{{ session.title }}')">
+                                    <i data-lucide="square"></i>
+                                    Stop
+                                </button>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <i data-lucide="calendar"></i>
+            <h3>No Sessions Yet</h3>
+            <p>Create your first attendance session to start tracking attendance.</p>
+            <button class="btn btn-primary mt-2" onclick="openCreateModal()">
+                <i data-lucide="plus"></i>
+                Create Session
+            </button>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Create Session Modal -->
+<div class="modal-backdrop hidden" id="create-modal">
+    <div class="modal">
+        <div class="modal-header">
+            <h3>New Attendance Session</h3>
+            <button class="modal-close" onclick="closeCreateModal()">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label class="form-label">Session Title *</label>
+                <input type="text" id="modal-title" class="form-input" placeholder="e.g., Machine Learning - Lab 3">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Branch (Optional)</label>
+                <select id="modal-branch" class="form-select">
+                    <option value="">All Branches</option>
+                    {% for branch in branches %}
+                    <option value="{{ branch }}">{{ branch }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Description (Optional)</label>
+                <textarea id="modal-desc" class="form-textarea" rows="3" placeholder="Brief description of the session"></textarea>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-secondary" onclick="closeCreateModal()">Cancel</button>
+            <button class="btn btn-success" onclick="createSession()">
+                <i data-lucide="play"></i>
+                Start Session
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- View Records Modal -->
+<div class="modal-backdrop hidden" id="records-modal">
+    <div class="modal" style="max-width: 700px;">
+        <div class="modal-header">
+            <h3 id="records-title">Session Records</h3>
+            <button class="modal-close" onclick="closeRecordsModal()">&times;</button>
+        </div>
+        <div class="modal-body" id="records-body" style="padding: 0;">
+            <div class="text-center" style="padding: 2rem;">
+                <div class="spinner" style="margin: 0 auto;"></div>
+                <p class="text-muted mt-1">Loading records...</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function openCreateModal() {
+        document.getElementById('create-modal').classList.remove('hidden');
+        lucide.createIcons();
+    }
+
+    function closeCreateModal() {
+        document.getElementById('create-modal').classList.add('hidden');
+    }
+
+    function closeRecordsModal() {
+        document.getElementById('records-modal').classList.add('hidden');
+    }
+
+    async function createSession() {
+        const title = document.getElementById('modal-title').value.trim();
+        const branch = document.getElementById('modal-branch').value;
+        const description = document.getElementById('modal-desc').value.trim();
+
+        if (!title) {
+            showToast('error', 'Required', 'Please enter a session title.');
+            return;
+        }
+
+        try {
+            const response = await fetch('{{ url_for("admin.create_session") }}', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ title, branch, description })
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                showToast('success', 'Session Created', result.message);
+                closeCreateModal();
+                setTimeout(() => location.reload(), 1000);
+            } else {
+                showToast('error', 'Failed', result.message);
+            }
+        } catch (err) {
+            showToast('error', 'Error', 'Network error. Please try again.');
+        }
+    }
+
+    async function stopSession(id, title) {
+        if (!confirm(`Stop session "${title}"? Students will no longer be able to mark attendance.`)) return;
+
+        try {
+            const response = await fetch(`/admin/api/sessions/${id}/stop`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' }
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                showToast('success', 'Session Stopped', `${result.message} Total attendance: ${result.attendance_count}`);
+                setTimeout(() => location.reload(), 1000);
+            } else {
+                showToast('error', 'Failed', result.message);
+            }
+        } catch (err) {
+            showToast('error', 'Error', 'Network error. Please try again.');
+        }
+    }
+
+    async function viewRecords(id, title) {
+        document.getElementById('records-title').textContent = `Records: ${title}`;
+        document.getElementById('records-modal').classList.remove('hidden');
+        document.getElementById('records-body').innerHTML = `
+            <div class="text-center" style="padding: 2rem;">
+                <div class="spinner" style="margin: 0 auto;"></div>
+                <p class="text-muted mt-1">Loading records...</p>
+            </div>
+        `;
+
+        try {
+            const response = await fetch(`/admin/api/sessions/${id}/records`);
+            const result = await response.json();
+
+            if (result.success) {
+                if (result.records.length === 0) {
+                    document.getElementById('records-body').innerHTML = `
+                        <div class="empty-state">
+                            <i data-lucide="clipboard-list"></i>
+                            <h3>No Records</h3>
+                            <p>No students have marked attendance for this session yet.</p>
+                        </div>
+                    `;
+                } else {
+                    let html = `
+                        <div class="table-container" style="border: none; border-radius: 0;">
+                            <table class="table">
+                                <thead>
+                                    <tr>
+                                        <th>Student ID</th>
+                                        <th>Name</th>
+                                        <th>Branch</th>
+                                        <th>Time</th>
+                                        <th>Status</th>
+                                        <th>Verification</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                    `;
+
+                    result.records.forEach(r => {
+                        const statusBadge = r.status === 'late'
+                            ? `<span class="badge badge-warning" title="${r.minutes_late != null ? r.minutes_late + ' min late' : 'Late'}">Late${r.minutes_late != null ? ' (' + r.minutes_late + 'm)' : ''}</span>`
+                            : `<span class="badge badge-success">Present</span>`;
+                        html += `
+                            <tr>
+                                <td><code>${r.student_id}</code></td>
+                                <td><strong>${r.student_name}</strong></td>
+                                <td>${r.branch || '-'}</td>
+                                <td>${r.time}</td>
+                                <td>${statusBadge}</td>
+                                <td>
+                                    <span class="badge ${r.qr_verified ? 'badge-success' : 'badge-error'}">QR</span>
+                                    <span class="badge ${r.face_verified ? 'badge-success' : 'badge-error'}">Face</span>
+                                </td>
+                            </tr>
+                        `;
+                    });
+
+                    html += '</tbody></table></div>';
+                    document.getElementById('records-body').innerHTML = html;
+                }
+                lucide.createIcons();
+            }
+        } catch (err) {
+            document.getElementById('records-body').innerHTML = `
+                <div class="empty-state">
+                    <p>Failed to load records.</p>
+                </div>
+            `;
+        }
+    }
+</script>
+{% endblock %}

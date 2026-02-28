@@ -1,0 +1,172 @@
+{% extends 'base.html' %}
+
+{% block title %}Registered Students{% endblock %}
+{% block page_title %}Registered Students{% endblock %}
+
+{% block content %}
+<div class="section-header">
+    <h2>Student Directory</h2>
+    <span class="badge badge-info">{{ students.total }} Students</span>
+</div>
+
+<!-- Search & Filter -->
+<div class="search-bar">
+    <div class="search-input-wrapper">
+        <i data-lucide="search"></i>
+        <input type="text" class="form-input" id="search-input" 
+               placeholder="Search by name, ID, or email..." 
+               value="{{ search }}"
+               onkeydown="if(event.key==='Enter') applyFilters()">
+    </div>
+    <select class="form-select" id="branch-filter" style="max-width: 200px;" onchange="applyFilters()">
+        <option value="">All Branches</option>
+        {% for branch in branches %}
+        <option value="{{ branch }}" {% if branch_filter == branch %}selected{% endif %}>{{ branch }}</option>
+        {% endfor %}
+    </select>
+    <button class="btn btn-primary" onclick="applyFilters()">
+        <i data-lucide="search"></i>
+        Search
+    </button>
+</div>
+
+<!-- Students Table -->
+<div class="card">
+    <div class="card-body" style="padding: 0;">
+        {% if students.items %}
+        <div class="table-container" style="border: none; border-radius: 0;">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Student ID</th>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Branch</th>
+                        <th>Attendance</th>
+                        <th>Registered</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for student in students.items %}
+                    <tr>
+                        <td><code style="font-weight: 600;">{{ student.student_id }}</code></td>
+                        <td>
+                            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                <div class="user-avatar" style="width: 30px; height: 30px; font-size: 0.7rem;">
+                                    {{ student.full_name[0] }}
+                                </div>
+                                <strong>{{ student.full_name }}</strong>
+                            </div>
+                        </td>
+                        <td class="text-muted">{{ student.email }}</td>
+                        <td>{{ student.branch or '-' }}</td>
+                        <td>
+                            <span class="badge {% if student.attendance_records.count() > 0 %}badge-success{% else %}badge-neutral{% endif %}">
+                                {{ student.attendance_records.count() }} sessions
+                            </span>
+                        </td>
+                        <td class="text-muted text-sm">{{ student.created_at | ist_datetime('%b %d, %Y') }}</td>
+                        <td>
+                            {% if student.is_active %}
+                                <span class="badge badge-success">Active</span>
+                            {% else %}
+                                <span class="badge badge-error">Inactive</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <button class="btn btn-danger btn-sm delete-student-btn" data-id="{{ student.id }}" data-name="{{ student.full_name }}">
+                                <i data-lucide="trash-2"></i>
+                                Delete
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Pagination -->
+        {% if students.pages > 1 %}
+        <div class="card-footer">
+            <div class="pagination">
+                {% if students.has_prev %}
+                    <a href="{{ url_for('admin.students', page=students.prev_num, search=search, branch=branch_filter) }}">
+                        &laquo; Prev
+                    </a>
+                {% else %}
+                    <span class="disabled">&laquo; Prev</span>
+                {% endif %}
+
+                {% for page_num in students.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+                    {% if page_num %}
+                        <a href="{{ url_for('admin.students', page=page_num, search=search, branch=branch_filter) }}"
+                           class="{% if page_num == students.page %}active{% endif %}">
+                            {{ page_num }}
+                        </a>
+                    {% else %}
+                        <span>...</span>
+                    {% endif %}
+                {% endfor %}
+
+                {% if students.has_next %}
+                    <a href="{{ url_for('admin.students', page=students.next_num, search=search, branch=branch_filter) }}">
+                        Next &raquo;
+                    </a>
+                {% else %}
+                    <span class="disabled">Next &raquo;</span>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
+        {% else %}
+        <div class="empty-state">
+            <i data-lucide="users"></i>
+            <h3>No Students Found</h3>
+            <p>{% if search or branch_filter %}No students match your search criteria.{% else %}No students have registered yet.{% endif %}</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function applyFilters() {
+        var search = document.getElementById('search-input').value.trim();
+        var branch = document.getElementById('branch-filter').value;
+        var url = '/admin/students?';
+        if (search) url += 'search=' + encodeURIComponent(search) + '&';
+        if (branch) url += 'branch=' + encodeURIComponent(branch) + '&';
+        window.location.href = url;
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        document.querySelectorAll('.delete-student-btn').forEach(function(btn) {
+            btn.addEventListener('click', function() {
+                var studentId = this.getAttribute('data-id');
+                var studentName = this.getAttribute('data-name');
+                if (confirm('Are you sure you want to delete student "' + studentName + '"? This will also delete all their attendance records and cannot be undone.')) {
+                    fetch('/admin/students/' + studentId, {
+                        method: 'DELETE',
+                        headers: { 'Content-Type': 'application/json' }
+                    })
+                    .then(function(response) { return response.json(); })
+                    .then(function(data) {
+                        if (data.success) {
+                            window.location.reload();
+                        } else {
+                            alert('Error: ' + (data.error || 'Failed to delete student'));
+                        }
+                    })
+                    .catch(function(error) {
+                        alert('Error deleting student: ' + error);
+                    });
+                }
+            });
+        });
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,363 @@
+{% extends 'base.html' %}
+
+{% block title %}Mark Attendance{% endblock %}
+{% block page_title %}Mark Attendance{% endblock %}
+
+{% block content %}
+<div style="max-width: 700px; margin: 0 auto;">
+    <!-- Session Info -->
+    <div class="card mb-3">
+        <div class="card-body" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem;">
+            <div>
+                <h3>{{ session.title }}</h3>
+                <p class="text-muted text-sm">
+                    Session Code: <strong>{{ session.session_code }}</strong>
+                    {% if session.branch %} &middot; {{ session.branch }}{% endif %}
+                </p>
+            </div>
+            <span class="badge badge-success">
+                <span style="width: 8px; height: 8px; border-radius: 50%; background: currentColor; display: inline-block;"></span>
+                Session Active
+            </span>
+        </div>
+    </div>
+
+    <!-- Verification Steps -->
+    <div class="steps-container" id="att-steps">
+        <div class="step active" data-step="1">
+            <div class="step-number">1</div>
+            <span class="step-label">Scan QR</span>
+        </div>
+        <div class="step-connector" id="att-conn-1"></div>
+        <div class="step" data-step="2">
+            <div class="step-number">2</div>
+            <span class="step-label">Face Verify</span>
+        </div>
+        <div class="step-connector" id="att-conn-2"></div>
+        <div class="step" data-step="3">
+            <div class="step-number">3</div>
+            <span class="step-label">Complete</span>
+        </div>
+    </div>
+
+    <!-- Step 1: QR Code Scan -->
+    <div id="att-step-1" class="att-step">
+        <div class="card">
+            <div class="card-header">
+                <h3>Step 1: Scan Your QR Code</h3>
+            </div>
+            <div class="card-body">
+                <p class="text-muted text-sm mb-2">
+                    Hold your QR code in front of the camera. The scanner will automatically detect it.
+                </p>
+
+                <div class="qr-scanner-container" id="qr-scanner-container">
+                    <video id="qr-video" autoplay playsinline></video>
+                    <div class="qr-overlay">
+                        <div class="qr-frame">
+                            <div class="qr-frame-bottom"></div>
+                            <div class="qr-scan-line"></div>
+                        </div>
+                    </div>
+                    <div class="camera-status">
+                        <div class="dot" id="qr-camera-dot"></div>
+                        <span id="qr-camera-status">Starting scanner...</span>
+                    </div>
+                </div>
+
+                <div id="qr-result" class="hidden mt-2">
+                    <div class="alert alert-success">
+                        <span id="qr-result-text">QR Code verified!</span>
+                    </div>
+                </div>
+
+                <div class="camera-actions mt-2">
+                    <a href="{{ url_for('student.dashboard') }}" class="btn btn-secondary">
+                        <i data-lucide="arrow-left"></i>
+                        Back to Dashboard
+                    </a>
+                    <button type="button" class="btn btn-primary hidden" id="qr-next-btn" onclick="goToAttStep2()">
+                        Continue to Face Verify
+                        <i data-lucide="arrow-right"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Step 2: Face Verification -->
+    <div id="att-step-2" class="att-step hidden">
+        <div class="card">
+            <div class="card-header">
+                <h3>Step 2: Face Verification</h3>
+            </div>
+            <div class="card-body">
+                <p class="text-muted text-sm mb-2">
+                    Look directly at the camera for face verification. Ensure good lighting.
+                </p>
+
+                <div class="camera-container" id="face-camera-container">
+                    <video id="face-video" autoplay muted playsinline style="width: 100%; height: 100%; object-fit: cover;"></video>
+                    <canvas id="face-canvas" style="display:none;"></canvas>
+                    <div class="camera-overlay">
+                        <div class="face-guide"></div>
+                    </div>
+                    <div class="camera-status">
+                        <div class="dot" id="face-camera-dot"></div>
+                        <span id="face-camera-status">Initializing camera...</span>
+                    </div>
+                </div>
+
+                <div class="camera-actions mt-2">
+                    <button type="button" class="btn btn-secondary" onclick="goToAttStep1()">
+                        <i data-lucide="arrow-left"></i>
+                        Back
+                    </button>
+                    <button type="button" class="btn btn-success btn-lg" id="verify-btn" onclick="verifyAttendance()">
+                        <i data-lucide="shield-check"></i>
+                        Verify & Mark Attendance
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Step 3: Success -->
+    <div id="att-step-3" class="att-step hidden">
+        <div class="card">
+            <div class="card-body">
+                <div class="success-animation">
+                    <div class="success-checkmark">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+                            <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
+                    </div>
+                    <h2>Attendance Marked!</h2>
+                    <div id="att-success-details" class="mt-2">
+                        <!-- Filled dynamically -->
+                    </div>
+                    <a href="{{ url_for('student.dashboard') }}" class="btn btn-primary btn-lg mt-3">
+                        <i data-lucide="layout-dashboard"></i>
+                        Back to Dashboard
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+<script src="{{ url_for('static', filename='js/camera.js') }}"></script>
+<script>
+    const SESSION_ID = {{ session.id }};
+    let qrData = null;
+    let qrScanInterval = null;
+
+    // Initialize QR scanner on page load
+    document.addEventListener('DOMContentLoaded', () => {
+        console.log('Attendance page loaded, starting QR scanner...');
+        startQRScanner();
+    });
+
+    function startQRScanner() {
+        console.log('Starting QR scanner...');
+        startCamera('qr-video', 'qr-camera-dot', 'qr-camera-status').then(() => {
+            console.log('Camera started, waiting for video to be ready...');
+            // Wait a moment for video to start flowing data
+            setTimeout(() => {
+                console.log('Beginning QR scan monitoring...');
+                setupQRScanning();
+            }, 500); // Wait 500ms for video to have data
+        }).catch((error) => {
+            console.error('Camera failed to start:', error);
+            showToast('error', 'Camera Error', error.message || 'Could not access camera. Please check permissions.');
+        });
+    }
+
+    function setupQRScanning() {
+        const video = document.getElementById('qr-video');
+        if (!video) {
+            console.error('QR video element not found');
+            return;
+        }
+
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        let scanAttempts = 0;
+        const maxInitialAttempts = 20; // Try 20 times (2 seconds) to get first frame
+
+        // Function to process one frame
+        const scanFrame = () => {
+            try {
+                // Make sure video has valid dimensions
+                if (video.videoWidth > 0 && video.videoHeight > 0 && video.readyState >= video.HAVE_FUTURE_DATA) {
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+                    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+                    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                    const code = jsQR(imageData.data, imageData.width, imageData.height, {
+                        inversionAttempts: "dontInvert"
+                    });
+
+                    if (code) {
+                        console.log('QR code detected:', code.data);
+                        qrData = code.data;
+                        onQRDetected(code.data);
+                        return; // Stop scanning once detected
+                    }
+                } else {
+                    // During initial setup, log until we get first data
+                    if (scanAttempts < maxInitialAttempts) {
+                        scanAttempts++;
+                        console.debug(`Waiting for video data... (attempt ${scanAttempts}/${maxInitialAttempts})`);
+                    }
+                }
+            } catch (e) {
+                console.error('QR scan error:', e);
+            }
+
+            // Continue scanning
+            qrScanInterval = requestAnimationFrame(scanFrame);
+        };
+
+        // Start the scanning loop
+        qrScanInterval = requestAnimationFrame(scanFrame);
+        console.log('QR scanning loop started');
+    }
+
+    function onQRDetected(data) {
+        console.log('QR code detected and processing...');
+        if (qrScanInterval) {
+            cancelAnimationFrame(qrScanInterval);
+            qrScanInterval = null;
+        }
+        stopCamera('qr-video');
+
+        document.getElementById('qr-scanner-container').classList.add('hidden');
+        document.getElementById('qr-result').classList.remove('hidden');
+        document.getElementById('qr-result-text').textContent = 'QR Code detected and verified!';
+        document.getElementById('qr-next-btn').classList.remove('hidden');
+
+        showToast('success', 'QR Detected', 'QR code scanned successfully. Proceed to face verification.');
+        lucide.createIcons();
+    }
+
+    function showAttStep(step) {
+        document.querySelectorAll('.att-step').forEach(el => el.classList.add('hidden'));
+        document.getElementById(`att-step-${step}`).classList.remove('hidden');
+
+        document.querySelectorAll('#att-steps .step').forEach(el => {
+            const s = parseInt(el.dataset.step);
+            el.classList.remove('active', 'completed');
+            if (s < step) el.classList.add('completed');
+            if (s === step) el.classList.add('active');
+        });
+
+        const conn1 = document.getElementById('att-conn-1');
+        const conn2 = document.getElementById('att-conn-2');
+        if (conn1) conn1.classList.toggle('completed', step > 1);
+        if (conn2) conn2.classList.toggle('completed', step > 2);
+
+        lucide.createIcons();
+    }
+
+    function goToAttStep1() {
+        console.log('Going back to step 1 (QR Scan)');
+        showAttStep(1);
+        stopCamera('face-video');
+        // Restart QR scanner
+        document.getElementById('qr-scanner-container').classList.remove('hidden');
+        document.getElementById('qr-result').classList.add('hidden');
+        document.getElementById('qr-next-btn').classList.add('hidden');
+        qrData = null;
+        startQRScanner();
+    }
+
+    function goToAttStep2() {
+        console.log('Going to step 2 (Face Verify)');
+        showAttStep(2);
+        startCamera('face-video', 'face-camera-dot', 'face-camera-status');
+    }
+
+    async function verifyAttendance() {
+        console.log('Verifying attendance...');
+        if (!qrData) {
+            showToast('error', 'No QR Data', 'Please scan your QR code first.');
+            return;
+        }
+
+        const video = document.getElementById('face-video');
+        const canvas = document.getElementById('face-canvas');
+        const faceImage = captureFrame(video, canvas);
+
+        if (!faceImage) {
+            showToast('error', 'Capture Failed', 'Could not capture face image. Please try again.');
+            return;
+        }
+
+        showLoading('Verifying identity...');
+
+        try {
+            const response = await fetch('/api/attendance/verify', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    session_id: SESSION_ID,
+                    qr_data: qrData,
+                    face_image: faceImage
+                })
+            });
+
+            const result = await response.json();
+            hideLoading();
+
+            if (result.success) {
+                console.log('Attendance verified successfully');
+                stopCamera('face-video');
+                showAttStep(3);
+
+                const details = result.record;
+                document.getElementById('att-success-details').innerHTML = `
+                    <div style="display: inline-block; text-align: left; background: var(--bg-tertiary); 
+                                padding: 1rem 1.5rem; border-radius: var(--radius-md); margin-top: 0.5rem;">
+                        <p><strong>Name:</strong> ${details.student_name}</p>
+                        <p><strong>Session:</strong> ${details.session}</p>
+                        <p><strong>Date:</strong> ${details.date}</p>
+                        <p><strong>Time:</strong> ${details.time}</p>
+                        <p style="margin-top: 0.5rem;">
+                            <span class="badge badge-success">QR Verified</span>
+                            <span class="badge badge-success">Face Verified</span>
+                        </p>
+                    </div>
+                `;
+
+                showToast('success', 'Attendance Marked', result.detail || 'Your attendance has been recorded.');
+            } else {
+                console.error('Verification failed:', result.message);
+                showToast('error', 'Verification Failed', result.message);
+                if (result.detail) {
+                    showToast('warning', 'Tip', result.detail);
+                }
+            }
+        } catch (err) {
+            hideLoading();
+            console.error('Attendance verification error:', err);
+            showToast('error', 'Network Error', 'Please check your connection and try again.');
+        }
+    }
+
+    // Cleanup on page leave
+    window.addEventListener('beforeunload', () => {
+        console.log('Cleaning up QR scanner');
+        if (qrScanInterval) {
+            cancelAnimationFrame(qrScanInterval);
+            qrScanInterval = null;
+        }
+        stopCamera('qr-video');
+        stopCamera('face-video');
+    });
+</script>
+{% endblock %}

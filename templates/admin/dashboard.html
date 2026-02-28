@@ -1,0 +1,384 @@
+{% extends 'base.html' %}
+
+{% block title %}Admin Dashboard{% endblock %}
+{% block page_title %}Admin Dashboard{% endblock %}
+
+{% block content %}
+<!-- Stats Overview -->
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-icon blue">
+            <i data-lucide="users"></i>
+        </div>
+        <div class="stat-content">
+            <h4>Total Students</h4>
+            <div class="stat-value">{{ total_students }}</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon green">
+            <i data-lucide="calendar-check"></i>
+        </div>
+        <div class="stat-content">
+            <h4>Total Sessions</h4>
+            <div class="stat-value">{{ total_sessions }}</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon orange">
+            <i data-lucide="activity"></i>
+        </div>
+        <div class="stat-content">
+            <h4>Active Sessions</h4>
+            <div class="stat-value">{{ active_sessions }}</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon teal">
+            <i data-lucide="user-check"></i>
+        </div>
+        <div class="stat-content">
+            <h4>Today's Records</h4>
+            <div class="stat-value">{{ today_records }}</div>
+        </div>
+    </div>
+</div>
+
+<!-- Today's breakdown: Present / Late / Absent -->
+<div class="stats-grid mt-2">
+    <div class="stat-card">
+        <div class="stat-icon green">
+            <i data-lucide="check-circle"></i>
+        </div>
+        <div class="stat-content">
+            <h4>Present Today</h4>
+            <div class="stat-value">{{ present_today }}</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon orange">
+            <i data-lucide="clock"></i>
+        </div>
+        <div class="stat-content">
+            <h4>Late Today</h4>
+            <div class="stat-value">{{ late_today }}</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon red">
+            <i data-lucide="user-x"></i>
+        </div>
+        <div class="stat-content">
+            <h4>Absent Today</h4>
+            <div class="stat-value">{{ absent_today }}</div>
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon blue">
+            <i data-lucide="percent"></i>
+        </div>
+        <div class="stat-content">
+            <h4>Attendance %</h4>
+            <div class="stat-value">{{ attendance_pct_today }}%</div>
+        </div>
+    </div>
+</div>
+
+<!-- Attendance settings (admin-editable default grace period) -->
+<div class="card mt-2 mb-2">
+    <div class="card-header">
+        <h3>Attendance Settings</h3>
+    </div>
+    <div class="card-body" style="display: flex; align-items: flex-end; gap: 1rem; flex-wrap: wrap;">
+        <div class="form-group mb-0" style="max-width: 220px;">
+            <label class="form-label" for="setting-grace-period">Default grace period (minutes)</label>
+            <input type="number" id="setting-grace-period" class="form-input" min="0" max="120" value="10" placeholder="10">
+            <p class="text-muted text-xs mt-1">Used when starting a session if you don’t set a custom grace period. Overridable via env <code>DEFAULT_GRACE_PERIOD_MINUTES</code> if not set here.</p>
+        </div>
+        <button type="button" class="btn btn-primary" id="btn-save-settings" onclick="saveSettings()">
+            <i data-lucide="save"></i>
+            Save
+        </button>
+    </div>
+</div>
+
+<!-- Test Brevo Email -->
+<div class="card mt-2 mb-2">
+    <div class="card-body" style="display: flex; align-items: flex-end; gap: 1rem; flex-wrap: wrap;">
+        <div class="form-group mb-0" style="flex: 1; min-width: 220px;">
+            <label class="form-label" for="test-email-to">Brevo test email</label>
+            <input type="email" id="test-email-to" class="form-input" 
+                   placeholder="{{ current_user.email }}" 
+                   value="{{ current_user.email }}">
+        </div>
+        <button type="button" class="btn btn-secondary" id="btn-send-test-email" onclick="sendTestEmail()">
+            <i data-lucide="mail"></i>
+            Send test email
+        </button>
+    </div>
+</div>
+
+<div class="grid-2">
+    <!-- Quick Session Start -->
+    <div class="card">
+        <div class="card-header">
+            <h3>Quick Start Session</h3>
+        </div>
+        <div class="card-body">
+            <div class="form-group">
+                <label class="form-label">Session Title</label>
+                <input type="text" id="quick-title" class="form-input" placeholder="e.g., Data Structures - Lecture 5">
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label">Branch (Optional)</label>
+                    <select id="quick-branch" class="form-select">
+                        <option value="">All Branches</option>
+                        {% for branch in branches %}
+                        <option value="{{ branch }}">{{ branch }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Description (Optional)</label>
+                    <input type="text" id="quick-desc" class="form-input" placeholder="Brief description">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label">Class start (Optional)</label>
+                    <input type="datetime-local" id="quick-scheduled-start" class="form-input" placeholder="Leave blank to use session start">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Grace period (minutes)</label>
+                    <input type="number" id="quick-grace" class="form-input" min="0" max="120" placeholder="Uses default">
+                </div>
+            </div>
+            <button class="btn btn-success btn-full" onclick="quickStartSession()">
+                <i data-lucide="play"></i>
+                Start Attendance Session
+            </button>
+        </div>
+    </div>
+
+    <!-- Recent Sessions -->
+    <div class="card">
+        <div class="card-header">
+            <h3>Recent Sessions</h3>
+            <a href="{{ url_for('admin.sessions') }}" class="btn btn-ghost btn-sm">View All</a>
+        </div>
+        <div class="card-body" style="padding: 0;">
+            {% if recent_sessions %}
+            <div style="padding: 0 1.5rem;">
+                {% for session in recent_sessions %}
+                <div style="padding: 0.85rem 0; {% if not loop.last %}border-bottom: 1px solid var(--border-light);{% endif %}">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;">
+                        <div>
+                            <strong style="font-size: 0.9rem;">{{ session.title }}</strong>
+                            <div class="text-muted text-xs">
+                                {{ session.session_code }} &middot;
+                                {{ session.started_at | ist_datetime('%b %d, %H:%M') }}
+                                {% if session.branch %} &middot; {{ session.branch }}{% endif %}
+                            </div>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 0.5rem;">
+                            <span class="badge {% if session.is_active %}badge-success{% else %}badge-neutral{% endif %}">
+                                {% if session.is_active %}Active{% else %}Ended{% endif %}
+                            </span>
+                            <span class="text-sm font-semibold">{{ session.attendance_count }}</span>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-state">
+                <i data-lucide="calendar"></i>
+                <h3>No Sessions Yet</h3>
+                <p>Create your first attendance session to get started.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Charts row -->
+<div class="grid-2 mt-3">
+    <div class="card">
+        <div class="card-header">
+            <h3>Attendance per Day (Last 7 Days)</h3>
+        </div>
+        <div class="card-body">
+            <div class="chart-container" style="min-height: 260px;">
+                <canvas id="barChart"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="card">
+        <div class="card-header">
+            <h3>Today: Present vs Late vs Absent</h3>
+        </div>
+        <div class="card-body">
+            <div class="chart-container" style="min-height: 260px;">
+                <canvas id="pieChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Attendance Trend Chart -->
+<div class="card mt-3">
+    <div class="card-header">
+        <h3>Attendance Trend (Last 7 Days)</h3>
+    </div>
+    <div class="card-body">
+        <div class="chart-container" style="min-height: 280px;">
+            <canvas id="trendChart"></canvas>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+<script>
+    async function quickStartSession() {
+        const title = document.getElementById('quick-title').value.trim();
+        const branch = document.getElementById('quick-branch').value;
+        const description = document.getElementById('quick-desc').value.trim();
+
+        if (!title) {
+            showToast('error', 'Required', 'Please enter a session title.');
+            return;
+        }
+
+        const scheduledStart = document.getElementById('quick-scheduled-start').value;
+        const grace = document.getElementById('quick-grace').value;
+        const payload = { title, branch, description };
+        if (scheduledStart) payload.scheduled_start_at = new Date(scheduledStart).toISOString();
+        if (grace !== '' && !isNaN(parseInt(grace, 10))) payload.grace_period_minutes = parseInt(grace, 10);
+
+        try {
+            const response = await fetch('{{ url_for("admin.create_session") }}', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                showToast('success', 'Session Started', `Session "${title}" is now active. Code: ${result.session.session_code}`);
+                document.getElementById('quick-title').value = '';
+                document.getElementById('quick-desc').value = '';
+                setTimeout(() => location.reload(), 1500);
+            } else {
+                showToast('error', 'Failed', result.message);
+            }
+        } catch (err) {
+            showToast('error', 'Error', 'Network error. Please try again.');
+        }
+    }
+
+    async function sendTestEmail() {
+        const input = document.getElementById('test-email-to');
+        const to = (input && input.value.trim()) || '{{ current_user.email }}';
+        if (!to || to.indexOf('@') < 1) {
+            showToast('error', 'Invalid email', 'Please enter a valid email address.');
+            return;
+        }
+        const btn = document.getElementById('btn-send-test-email');
+        if (btn) { btn.disabled = true; btn.innerHTML = '<span>Sending…</span>'; }
+        try {
+            const response = await fetch('{{ url_for("admin.send_test_email") }}', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ to: to.trim() })
+            });
+            const result = await response.json();
+            if (result.success) {
+                showToast('success', 'Test email sent', result.message);
+            } else {
+                showToast('error', 'Send failed', result.message || 'Could not send test email.');
+            }
+        } catch (err) {
+            showToast('error', 'Error', 'Network error. Please try again.');
+        }
+        if (btn) { btn.disabled = false; btn.innerHTML = '<i data-lucide="mail"></i> Send test email'; lucide.createIcons(); }
+    }
+
+    async function loadSettings() {
+        try {
+            const res = await fetch('{{ url_for("admin.get_settings") }}');
+            const data = await res.json();
+            if (data.success && data.settings) {
+                const g = data.settings.default_grace_period_minutes;
+                if (g != null) {
+                    const el = document.getElementById('setting-grace-period');
+                    if (el) el.value = g;
+                    const quickGrace = document.getElementById('quick-grace');
+                    if (quickGrace && !quickGrace.value) quickGrace.placeholder = g;
+                }
+            }
+        } catch (e) { /* ignore */ }
+    }
+
+    async function saveSettings() {
+        const input = document.getElementById('setting-grace-period');
+        const val = input ? input.value.trim() : '';
+        const btn = document.getElementById('btn-save-settings');
+        if (!val || isNaN(parseInt(val, 10))) {
+            showToast('warning', 'Invalid value', 'Enter a number (0–120) for grace period.');
+            return;
+        }
+        if (btn) { btn.disabled = true; }
+        try {
+            const res = await fetch('{{ url_for("admin.update_settings") }}', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ default_grace_period_minutes: parseInt(val, 10) })
+            });
+            const data = await res.json();
+            if (data.success) {
+                showToast('success', 'Saved', data.message || 'Settings saved.');
+                if (data.settings && data.settings.default_grace_period_minutes != null) {
+                    const quickGrace = document.getElementById('quick-grace');
+                    if (quickGrace && !quickGrace.value) quickGrace.placeholder = data.settings.default_grace_period_minutes;
+                }
+            } else {
+                showToast('error', 'Failed', data.message || 'Could not save.');
+            }
+        } catch (err) {
+            showToast('error', 'Error', 'Network error.');
+        }
+        if (btn) { btn.disabled = false; lucide.createIcons(); }
+    }
+
+    // Load analytics (bar + pie) and trend chart
+    document.addEventListener('DOMContentLoaded', async () => {
+        loadSettings();
+        try {
+            const [analyticsRes, trendRes] = await Promise.all([
+                fetch('{{ url_for("admin.analytics_dashboard") }}'),
+                fetch('{{ url_for("admin.reports_overview") }}?period=weekly')
+            ]);
+            const analytics = await analyticsRes.json();
+            const trendData = await trendRes.json();
+
+            if (analytics.success) {
+                if (typeof renderBarChart === 'function' && analytics.bar_data) {
+                    renderBarChart('barChart', analytics.bar_data);
+                }
+                if (typeof renderPieChart === 'function' && analytics.pie_data) {
+                    renderPieChart('pieChart', analytics.pie_data);
+                }
+            }
+            if (trendData.success && trendData.trend_data) {
+                renderTrendChart('trendChart', trendData.trend_data);
+            }
+        } catch (err) {
+            console.error('Failed to load charts:', err);
+        }
+    });
+</script>
+{% endblock %}
